@@ -157,8 +157,6 @@ pub fn lookup_method(name: &str) -> &str {
         "transpose" => "flatten",
 
         // === Result methods ===
-        "is_ok" => "is_ok",
-        "is_err" => "is_err",
         "ok" => "ok",
         "err" => "err",
         "map_err" => "map_err",
@@ -247,7 +245,7 @@ pub fn lookup_constructor(path: &str) -> Option<&str> {
 /// Map Rust derive trait to MoonBit derive trait.
 pub fn lookup_derive(name: &str) -> &str {
     match name {
-        "Debug" => "Show",
+        "Debug" => "Debug",
         "PartialEq" => "", // skip, Eq covers both
         "Eq" => "Eq",
         "PartialOrd" => "", // skip, Compare covers both

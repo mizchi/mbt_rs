@@ -33,14 +33,14 @@ pub fn rust_print_constant(buf : StringBuilder, c : @syntax.Constant) -> Unit {
     }
     Float(s) => {
       buf.write_string(s)
-      if not(s.contains(".")) {
+      if !s.contains(".") {
         buf.write_string(".0")
       }
       buf.write_string("f32")
     }
     Double(s) => {
       buf.write_string(s)
-      if not(s.contains(".")) {
+      if !s.contains(".") {
         buf.write_string(".0")
       }
       buf.write_string("f64")
@@ -50,6 +50,8 @@ pub fn rust_print_constant(buf : StringBuilder, c : @syntax.Constant) -> Unit {
       buf.write_string(repr)
       buf.write_char('"')
     }
+    Regex(_) | BytesRegex(_) =>
+      rust_todo(buf, "regex literal", hint="Use the Rust regex crate.")
     BigInt(s) => {
       buf.write_string(
         "/* TODO(transpile): BigInt literal\n * Reason: Rust has no built-in BigInt type.\n * Fix: Use `num_bigint::BigInt::from(",

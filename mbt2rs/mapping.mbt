@@ -1,5 +1,6 @@
 ///|
 /// Conversion kind for function/method mappings.
+#derive(Eq)
 pub enum RustCallKind {
   /// Convert to Rust macro: `name!(args)`
   Macro(String)
@@ -11,7 +12,7 @@ pub enum RustCallKind {
   Statement(String)
   /// No mapping (use as-is)
   None
-} derive(Eq)
+}
 
 ///|
 /// Lookup table for MoonBit free function → Rust equivalent.

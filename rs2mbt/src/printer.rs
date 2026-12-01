@@ -775,6 +775,11 @@ fn print_return_type_inner(buf: &mut String, ret: &ReturnType) {
 
 fn print_struct(buf: &mut String, s: &ItemStruct, level: usize) {
     let derive_str = extract_derive_str(&s.attrs);
+    if !derive_str.is_empty() {
+        indent(buf, level);
+        buf.push_str(&derive_str);
+        buf.push('\n');
+    }
     indent(buf, level);
     print_visibility(buf, &s.vis);
     buf.push_str("struct ");
@@ -811,11 +816,15 @@ fn print_struct(buf: &mut String, s: &ItemStruct, level: usize) {
             buf.push_str(" {}");
         }
     }
-    buf.push_str(&derive_str);
 }
 
 fn print_enum(buf: &mut String, e: &ItemEnum, level: usize) {
     let derive_str = extract_derive_str(&e.attrs);
+    if !derive_str.is_empty() {
+        indent(buf, level);
+        buf.push_str(&derive_str);
+        buf.push('\n');
+    }
     indent(buf, level);
     print_visibility(buf, &e.vis);
     buf.push_str("enum ");
@@ -860,7 +869,6 @@ fn print_enum(buf: &mut String, e: &ItemEnum, level: usize) {
     }
     indent(buf, level);
     buf.push('}');
-    buf.push_str(&derive_str);
 }
 
 fn print_type_alias(buf: &mut String, t: &ItemType, level: usize) {
@@ -1109,7 +1117,7 @@ fn print_impl(buf: &mut String, i: &ItemImpl, level: usize) {
     clear_self_type();
 }
 
-/// Extract derive string from attributes. Returns e.g. " derive(Show, Eq)" or empty.
+/// Extract derive string from attributes. Returns e.g. "#derive(Debug, Eq)" or empty.
 fn extract_derive_str(attrs: &[Attribute]) -> String {
     for attr in attrs {
         if attr.path().is_ident("derive") {
@@ -1123,7 +1131,7 @@ fn extract_derive_str(attrs: &[Attribute]) -> String {
                 Ok(())
             });
             if !derives.is_empty() {
-                return format!(" derive({})", derives.join(", "));
+                return format!("#derive({})", derives.join(", "));
             }
         }
     }
@@ -1384,6 +1392,15 @@ fn print_expr(buf: &mut String, expr: &Expr, level: usize) {
         }
         Expr::MethodCall(m) => {
             let method_str = m.method.to_string();
+            if m.args.is_empty() && matches!(method_str.as_str(), "is_ok" | "is_err") {
+                buf.push('(');
+                print_expr(buf, &m.receiver, level);
+                let pattern = if method_str == "is_ok" { "Ok" } else { "Err" };
+                buf.push_str(" is ");
+                buf.push_str(pattern);
+                buf.push_str("(_))");
+                return;
+            }
             let method = mapping::lookup_method(&method_str);
             if method.is_empty() {
                 // Identity method (borrow, as_ref, deref) → just print receiver

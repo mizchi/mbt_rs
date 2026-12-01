@@ -19,7 +19,7 @@ pub fn rust_lookup_type(String) -> String
 
 pub fn rust_print_constant(StringBuilder, @syntax.Constant) -> Unit
 
-pub fn rust_print_expr(StringBuilder, @syntax.Expr, indent? : Int) -> Unit
+pub fn rust_print_expr(StringBuilder, @syntax.Expr, indent? : Int32) -> Unit
 
 pub fn rust_print_pattern(StringBuilder, @syntax.Pattern) -> Unit
 
@@ -30,6 +30,7 @@ pub fn to_rust(@list.List[@syntax.Impl]) -> String
 // Errors
 
 // Types and methods
+#derive(Eq)
 pub enum RustCallKind {
   Macro(String)
   Func(String)
@@ -37,9 +38,7 @@ pub enum RustCallKind {
   Statement(String)
   None
 }
-pub impl Eq for RustCallKind
 
 // Type aliases
 
 // Traits
-

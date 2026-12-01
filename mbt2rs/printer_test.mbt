@@ -3,7 +3,7 @@
 fn assert_rust(source : String, expected : String) -> Unit raise {
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = to_rust(impls)
+  let result = @mbt2rs.to_rust(impls)
   assert_eq(result, expected)
 }
 
@@ -184,7 +184,7 @@ test "rust: string interpolation" {
     " }"
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = to_rust(impls)
+  let result = @mbt2rs.to_rust(impls)
   assert_eq(
     result, "fn greet(name: String) -> String {\n    format!(\"hello {}\", name)\n}\n",
   )
@@ -404,7 +404,7 @@ test "rust: nested function" {
 test "rust: generic function" {
   assert_rust(
     (
-      #|fn identity[T](x : T) -> T { x }
+      #|fn[T] identity(x : T) -> T { x }
     ),
     "fn identity<T>(x: T) -> T {\n    x\n}\n",
   )
@@ -434,7 +434,7 @@ test "rust: unary op" {
 test "rust: logical not" {
   assert_rust(
     (
-      #|fn invert(b : Bool) -> Bool { not(b) }
+      #|fn invert(b : Bool) -> Bool { !b }
     ),
     "fn invert(b: bool) -> bool {\n    !b\n}\n",
   )
@@ -615,15 +615,15 @@ test "rust: record pattern in match" {
 }
 
 ///|
-test "rust: try? operator" {
+test "rust: try with a catch handler" {
   assert_rust(
     (
       #|fn maybe_fail() -> Int {
-      #|  let x = try? { foo() }
+      #|  let x = try foo() catch { _ => 0 }
       #|  x
       #|}
     ),
-    "fn maybe_fail() -> i32 {\n    let x = foo()?;\n    x\n}\n",
+    "fn maybe_fail() -> i32 {\n    let x = match foo() {\n        Err(e) => match e {\n            _ => 0,\n        },\n        Ok(v) => v,\n    };\n    x\n}\n",
   )
 }
 
@@ -951,7 +951,7 @@ test "rust: println macro" {
 test "rust: not to bang" {
   assert_rust(
     (
-      #|fn nope(b : Bool) -> Bool { not(b) }
+      #|fn nope(b : Bool) -> Bool { !b }
     ),
     "fn nope(b: bool) -> bool {\n    !b\n}\n",
   )

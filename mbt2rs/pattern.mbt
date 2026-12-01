@@ -25,7 +25,7 @@ pub fn rust_print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
     Constr(constr~, args~, is_open~, ..) => {
       rust_print_constructor(buf, constr)
       match args {
-        Some(args) if not(args.is_empty()) => {
+        Some(args) if !args.is_empty() => {
           // Check if any arg has a label -> struct variant pattern
           let has_labels = args
             .iter()
@@ -66,7 +66,7 @@ pub fn rust_print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
       buf.write_char('(')
       let mut first = true
       for p in pats {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -79,7 +79,7 @@ pub fn rust_print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
       buf.write_string("{ ")
       let mut first = true
       for f in fields {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -91,8 +91,8 @@ pub fn rust_print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
           rust_print_pattern(buf, f.pattern)
         }
       }
-      if not(is_closed) {
-        if not(fields.is_empty()) {
+      if !is_closed {
+        if !fields.is_empty() {
           buf.write_string(", ")
         }
         buf.write_string("..")
@@ -106,14 +106,32 @@ pub fn rust_print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
         reason="MoonBit can pattern match on map keys `{ \"key\": value }`. Rust HashMap has no pattern matching support.",
         hint="Use `if let Some(value) = map.get(\"key\")` or extract values with `.get()` before matching.",
       )
-    Range(lhs~, rhs~, kind~, ..) => {
-      rust_print_pattern(buf, lhs)
+    Range(lhs~, rhs~, kind~, ..) =>
       match kind {
-        Inclusive | InclusiveMissingEqual => buf.write_string("..=")
-        Exclusive => buf.write_string("..")
+        InclusiveReverse | ExclusiveReverse =>
+          rust_todo(
+            buf,
+            "descending range pattern",
+            hint="Use an explicit match guard.",
+          )
+        Inclusive | InclusiveMissingEqual | Exclusive => {
+          rust_print_pattern(buf, lhs)
+          buf.write_string(if kind is Exclusive { ".." } else { "..=" })
+          rust_print_pattern(buf, rhs)
+        }
       }
-      rust_print_pattern(buf, rhs)
-    }
+    ConstrAny(..) | ConstrUnknown(..) =>
+      rust_todo(
+        buf,
+        "open constructor pattern",
+        hint="Use a match over the Rust enum variants.",
+      )
+    With(..) =>
+      rust_todo(
+        buf,
+        "pattern with bindings",
+        hint="Bind additional values in the match arm.",
+      )
     SpecialConstr(binder~, args~, ..) => {
       buf.write_string(binder.name)
       buf.write_char('(')
@@ -132,7 +150,7 @@ fn rust_print_array_patterns(
     Closed(pats) => {
       let mut first = true
       for p in pats {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -151,7 +169,7 @@ fn rust_print_array_patterns(
     Open(before, after, binder) => {
       let mut first = true
       for p in before {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -166,7 +184,7 @@ fn rust_print_array_patterns(
             )
         }
       }
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       match binder {
@@ -200,7 +218,7 @@ fn rust_print_constr_pat_args(
 ) -> Unit {
   let mut first = true
   for arg in args {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
@@ -215,7 +233,7 @@ fn rust_print_constr_pat_args_struct(
 ) -> Unit {
   let mut first = true
   for arg in args {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
@@ -240,7 +258,7 @@ fn rust_print_constr_pat_args_struct(
 ///|
 fn rust_print_constructor(buf : StringBuilder, c : @syntax.Constructor) -> Unit {
   match c.extra_info {
-    TypeName(tn) => {
+    TypeName(tn) | TypeNameWithConstrPackage(type_name=tn, ..) => {
       rust_print_type_name(buf, tn)
       buf.write_string("::")
     }

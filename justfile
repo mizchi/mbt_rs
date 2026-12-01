@@ -47,7 +47,7 @@ moon-check-rs2mbt:
     tmpdir=$(mktemp -d)
     trap 'rm -rf "$tmpdir"' EXIT
     # Setup MoonBit project
-    echo '{"name":"test_rs2mbt","version":"0.1.0"}' > "$tmpdir/moon.mod.json"
+    printf 'name = "test_rs2mbt"\n\nversion = "0.1.0"\n' > "$tmpdir/moon.mod"
     mkdir -p "$tmpdir/src"
     touch "$tmpdir/src/moon.pkg"
     # Generate MoonBit from Rust fixtures + append test blocks
@@ -70,7 +70,7 @@ behavioral-test:
     cargo build -q --manifest-path "$root/rs2mbt/Cargo.toml"
     tmpdir=$(mktemp -d)
     trap 'rm -rf "$tmpdir"' EXIT
-    echo '{"name":"test_rs2mbt","version":"0.1.0"}' > "$tmpdir/moon.mod.json"
+    printf 'name = "test_rs2mbt"\n\nversion = "0.1.0"\n' > "$tmpdir/moon.mod"
     mkdir -p "$tmpdir/src"
     touch "$tmpdir/src/moon.pkg"
     "$root/rs2mbt/target/debug/rs2mbt" "$root/fixtures/input.rs" > "$tmpdir/src/generated.mbt"
@@ -89,7 +89,7 @@ convert file:
     cargo build -q --manifest-path "$root/rs2mbt/Cargo.toml"
     tmpdir=$(mktemp -d)
     trap 'rm -rf "$tmpdir"' EXIT
-    echo '{"name":"t","version":"0.1.0"}' > "$tmpdir/moon.mod.json"
+    printf 'name = "t"\n\nversion = "0.1.0"\n' > "$tmpdir/moon.mod"
     mkdir -p "$tmpdir/src"
     touch "$tmpdir/src/moon.pkg"
     "$root/rs2mbt/target/debug/rs2mbt" "{{file}}" > "$tmpdir/src/out.mbt"

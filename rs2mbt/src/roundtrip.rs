@@ -112,7 +112,7 @@ mod tests {
     fn roundtrip_derive() {
         assert_roundtrip_structure(
             "#[derive(Debug, PartialEq, Eq)]\nstruct Point { x: i32, y: i32 }",
-            &["derive(Show, Eq)", "struct Point"],
+            &["#derive(Debug, Eq)", "struct Point"],
         );
     }
 

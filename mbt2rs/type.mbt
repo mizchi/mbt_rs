@@ -50,7 +50,7 @@ pub fn rust_print_type(buf : StringBuilder, ty : @syntax.Type) -> Unit {
     }
     Name(constr_id~, tys~, ..) => {
       rust_print_constr_id(buf, constr_id)
-      if not(tys.is_empty()) {
+      if !tys.is_empty() {
         buf.write_char('<')
         rust_print_type_list(buf, tys)
         buf.write_char('>')
@@ -75,7 +75,7 @@ fn rust_print_type_list(
 ) -> Unit {
   let mut first = true
   for ty in tys {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false

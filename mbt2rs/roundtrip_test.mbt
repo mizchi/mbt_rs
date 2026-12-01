@@ -6,7 +6,7 @@
 fn assert_roundtrip(source : String, checks : Array[String]) -> Unit raise {
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let rust = to_rust(impls)
+  let rust = @mbt2rs.to_rust(impls)
   for check in checks {
     assert_true(
       rust.contains(check),
@@ -49,7 +49,7 @@ test "roundtrip: enum" {
 test "roundtrip: generic fn" {
   assert_roundtrip(
     (
-      #|fn identity[T](x : T) -> T { x }
+      #|fn[T] identity(x : T) -> T { x }
     ),
     ["fn identity<T>(", "x: T", "-> T"],
   )

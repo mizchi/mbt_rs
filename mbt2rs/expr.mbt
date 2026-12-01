@@ -3,7 +3,7 @@
 pub fn rust_print_expr(
   buf : StringBuilder,
   expr : @syntax.Expr,
-  indent? : Int = 0,
+  indent~ : Int32 = 0,
 ) -> Unit {
   match expr {
     // Literals
@@ -19,7 +19,7 @@ pub fn rust_print_expr(
       buf.write_string("vec![")
       let mut first = true
       for e in exprs {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -31,7 +31,7 @@ pub fn rust_print_expr(
       buf.write_string("vec![")
       let mut first = true
       for e in elems {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -52,7 +52,7 @@ pub fn rust_print_expr(
       buf.write_char('(')
       let mut first = true
       for e in exprs {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -62,7 +62,7 @@ pub fn rust_print_expr(
     }
 
     // Function application
-    Apply(func~, args~, attr~, ..) => {
+    Apply(func~, args~, ..) => {
       // Check if this is a MoonBit builtin with a Rust mapping
       let call_kind = match func {
         Ident(id~, ..) =>
@@ -101,14 +101,6 @@ pub fn rust_print_expr(
           buf.write_char(')')
         }
       }
-      match attr {
-        NoAttr => ()
-        Exclamation =>
-          buf.write_string(
-            " /* NOTE: `!` = may raise error. Wrap in Result and use `?` or `.unwrap()`. */",
-          )
-        Question => buf.write_char('?')
-      }
     }
 
     // Operators
@@ -128,6 +120,12 @@ pub fn rust_print_expr(
       rust_print_expr(buf, rhs)
       buf.write_char('(')
       rust_print_expr(buf, lhs)
+      buf.write_char(')')
+    }
+    RevPipe(lhs~, rhs~, ..) => {
+      rust_print_expr(buf, lhs)
+      buf.write_char('(')
+      rust_print_expr(buf, rhs)
       buf.write_char(')')
     }
 
@@ -239,7 +237,7 @@ pub fn rust_print_expr(
         None => ()
       }
     }
-    ForEach(binders~, expr~, body~, else_block~, label~, ..) => {
+    ForEach(patterns~, expr~, body~, else_block~, label~, ..) => {
       match label {
         Some(l) =>
           buf.write_string(
@@ -248,20 +246,17 @@ pub fn rust_print_expr(
         None => ()
       }
       buf.write_string("for ")
-      let binder_count = binders.length()
+      let binder_count = patterns.length()
       if binder_count > 1 {
         buf.write_char('(')
       }
       let mut first = true
-      for b in binders {
-        if not(first) {
+      for pattern in patterns {
+        if !first {
           buf.write_string(", ")
         }
         first = false
-        match b {
-          Some(binder) => buf.write_string(binder.name)
-          None => buf.write_char('_')
-        }
+        rust_print_pattern(buf, pattern)
       }
       if binder_count > 1 {
         buf.write_char(')')
@@ -313,7 +308,7 @@ pub fn rust_print_expr(
       rust_print_indent(buf, indent + 1)
       rust_print_expr(buf, body, indent=indent + 1)
       // Emit continue block (update expressions)
-      if not(continue_block.is_empty()) {
+      if !continue_block.is_empty() {
         buf.write_string(";\n")
         for cb in continue_block {
           rust_print_indent(buf, indent + 1)
@@ -336,47 +331,6 @@ pub fn rust_print_expr(
         None => ()
       }
     }
-    Loop(arg~, body~, label~, ..) => {
-      // Desugar: loop arg { pat => expr }
-      //       → { let mut _loop_arg = arg; loop { match _loop_arg { pat => { ... } } } }
-      match label {
-        Some(l) =>
-          buf.write_string(
-            "/* NOTE: loop label `\{l.name}~`. Use `'\{l.name}: loop` in Rust. */ ",
-          )
-        None => ()
-      }
-      buf.write_string("{\n")
-      rust_print_indent(buf, indent + 1)
-      buf.write_string("let mut _loop_arg = ")
-      rust_print_expr(buf, arg, indent=indent + 1)
-      buf.write_string(";\n")
-      rust_print_indent(buf, indent + 1)
-      buf.write_string("loop {\n")
-      rust_print_indent(buf, indent + 2)
-      buf.write_string("match _loop_arg {\n")
-      for c in body {
-        rust_print_indent(buf, indent + 3)
-        rust_print_pattern(buf, c.pattern)
-        match c.guard_ {
-          Some(g) => {
-            buf.write_string(" if ")
-            rust_print_expr(buf, g, indent=indent + 3)
-          }
-          None => ()
-        }
-        buf.write_string(" => ")
-        rust_print_expr(buf, c.body, indent=indent + 3)
-        buf.write_string(",\n")
-      }
-      rust_print_indent(buf, indent + 2)
-      buf.write_string("}\n")
-      rust_print_indent(buf, indent + 1)
-      buf.write_string("}\n")
-      rust_print_indent(buf, indent)
-      buf.write_char('}')
-    }
-
     // Functions / closures
     Function(func~, ..) => {
       buf.write_string("|")
@@ -455,13 +409,6 @@ pub fn rust_print_expr(
       rust_print_indent(buf, indent)
       rust_print_expr(buf, body, indent~)
     }
-    LetRec(..) =>
-      rust_todo(
-        buf,
-        "mutually recursive let bindings",
-        reason="MoonBit `fn`/`fn` mutual recursion in let scope has no Rust let equivalent.",
-        hint="Move recursive functions to module-level `fn` definitions.",
-      )
     LetAnd(..) =>
       rust_todo(
         buf,
@@ -492,7 +439,7 @@ pub fn rust_print_expr(
       buf.write_string("{ ")
       let mut first = true
       for f in fields {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -517,7 +464,7 @@ pub fn rust_print_expr(
       buf.write_string("{ ")
       let mut first = true
       for f in fields {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -547,7 +494,7 @@ pub fn rust_print_expr(
       buf.write_string("::")
       buf.write_string(method_name.name)
     }
-    DotApply(self~, method_name~, args~, return_self~, attr~, ..) => {
+    DotApply(self~, method_name~, args~, return_self~, ..) => {
       rust_print_expr(buf, self)
       buf.write_char('.')
       let mapped = rust_lookup_method(method_name.name)
@@ -559,14 +506,6 @@ pub fn rust_print_expr(
       buf.write_char('(')
       rust_print_arguments(buf, args)
       buf.write_char(')')
-      match attr {
-        NoAttr => ()
-        Exclamation =>
-          buf.write_string(
-            " /* NOTE: `!` = may raise error. Wrap in Result and use `?` or `.unwrap()`. */",
-          )
-        Question => buf.write_char('?')
-      }
       if return_self {
         buf.write_string(
           " /* NOTE: MoonBit `.method().` (trailing dot) returns self for chaining. In Rust, the method must return Self. */",
@@ -655,11 +594,11 @@ pub fn rust_print_expr(
 
     // Error handling
     Try(body~, catch_~, try_else~, ..) =>
-      if not(catch_.is_empty()) || try_else is Some(_) {
+      if !catch_.is_empty() || try_else is Some(_) {
         buf.write_string("match ")
         rust_print_expr(buf, body, indent~)
         buf.write_string(" {\n")
-        if not(catch_.is_empty()) {
+        if !catch_.is_empty() {
           rust_print_indent(buf, indent + 1)
           buf.write_string("Err(e) => match e {\n")
           for c in catch_ {
@@ -703,10 +642,6 @@ pub fn rust_print_expr(
         _ => body
       }
       match kind {
-        Question => {
-          rust_print_expr(buf, inner)
-          buf.write_char('?')
-        }
         Exclamation => {
           rust_print_expr(buf, inner)
           buf.write_string(".unwrap()")
@@ -758,7 +693,7 @@ pub fn rust_print_expr(
       buf.write_string("HashMap::from([")
       let mut first = true
       for e in elems {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -798,13 +733,13 @@ pub fn rust_print_expr(
           Literal(repr~, ..) => buf.write_string(repr)
           Expr(expr~, ..) => {
             buf.write_string("{}")
-            let arg_buf = StringBuilder::new()
+            let arg_buf = StringBuilder::StringBuilder()
             rust_print_expr(arg_buf, expr)
             args.push(arg_buf)
           }
           Source(src) => {
             buf.write_string("{}")
-            let arg_buf = StringBuilder::new()
+            let arg_buf = StringBuilder::StringBuilder()
             arg_buf.write_string(src.source)
             args.push(arg_buf)
           }
@@ -822,7 +757,7 @@ pub fn rust_print_expr(
       buf.write_string("concat!(")
       let mut first = true
       for e in elems {
-        if not(first) {
+        if !first {
           buf.write_string(", \"\\n\", ")
         }
         first = false
@@ -841,7 +776,7 @@ pub fn rust_print_expr(
                 Literal(repr~, ..) => buf.write_string(repr)
                 Expr(expr~, ..) => {
                   buf.write_string("{}")
-                  let arg_buf = StringBuilder::new()
+                  let arg_buf = StringBuilder::StringBuilder()
                   rust_print_expr(arg_buf, expr)
                   args.push(arg_buf)
                 }
@@ -859,19 +794,52 @@ pub fn rust_print_expr(
       }
       buf.write_char(')')
     }
-    LexMatch(..) =>
+    LexScan(..) =>
       rust_todo(
         buf,
         "lexmatch expression",
         reason="MoonBit `lexmatch` is a lexer DSL with regex patterns. No Rust equivalent.",
         hint="Use a lexer library (logos, nom) or manual regex matching with the `regex` crate.",
       )
-    IsLexMatch(..) =>
+    RegexMatch(..) =>
       rust_todo(
         buf,
         "is lexmatch expression",
         reason="MoonBit `expr lexmatch? pat` checks if input matches a lex pattern.",
         hint="Use `regex::Regex::is_match()` or a manual prefix check.",
+      )
+    ListComprehension(..) =>
+      rust_todo(
+        buf,
+        "list comprehension",
+        hint="Use a Rust iterator and collect its output.",
+      )
+    BytesInterp(..) =>
+      rust_todo(
+        buf,
+        "byte string interpolation",
+        hint="Build the output with a byte buffer.",
+      )
+    LabelledBlock(label~, body~, ..) => {
+      buf.write_char('\'')
+      buf.write_string(rust_convert_name(label.name))
+      buf.write_string(": { ")
+      rust_print_expr(buf, body, indent~)
+      buf.write_string(" }")
+    }
+    ErrDefer(..) =>
+      rust_todo(buf, "error defer", hint="Run cleanup in the Rust error path.")
+    Quantifier(..) | Implies(..) | ProofAssert(..) | ProofLet(..) =>
+      rust_todo(
+        buf,
+        "proof expression",
+        hint="Represent the condition in Rust or verify it separately.",
+      )
+    TemplateWriting(..) =>
+      rust_todo(
+        buf,
+        "template writing",
+        hint="Use write! with the Rust output buffer.",
       )
     StaticAssert(body~, ..) => rust_print_expr(buf, body)
   }
@@ -896,7 +864,7 @@ fn rust_print_arguments(
 ) -> Unit {
   let mut first = true
   for arg in args {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
@@ -923,7 +891,7 @@ fn rust_print_closure_params(
 ) -> Unit {
   let mut first = true
   for p in params {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false

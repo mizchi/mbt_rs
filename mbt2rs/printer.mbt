@@ -1,6 +1,6 @@
 ///|
 /// Print indentation (4 spaces per level, Rust convention).
-fn rust_print_indent(buf : StringBuilder, indent : Int) -> Unit {
+fn rust_print_indent(buf : StringBuilder, indent : Int32) -> Unit {
   for _ in 0..<indent {
     buf.write_string("    ")
   }
@@ -11,8 +11,8 @@ fn rust_print_indent(buf : StringBuilder, indent : Int) -> Unit {
 fn rust_todo(
   buf : StringBuilder,
   feature : String,
-  reason? : String = "",
-  hint? : String = "",
+  reason~ : String = "",
+  hint~ : String = "",
 ) -> Unit {
   buf.write_string("/* TODO(transpile): ")
   buf.write_string(feature)
@@ -30,7 +30,7 @@ fn rust_todo(
 ///|
 /// Convert MoonBit impls to Rust code string.
 pub fn to_rust(impls : @syntax.Impls) -> String {
-  let buf = StringBuilder::new()
+  let buf = StringBuilder::StringBuilder()
   for impl_ in impls {
     rust_print_impl(buf, impl_)
     buf.write_char('\n')
@@ -123,14 +123,14 @@ fn rust_print_impl(buf : StringBuilder, impl_ : @syntax.Impl) -> Unit {
       } else {
         buf.write_string("&self")
       }
-      if not(params.is_empty()) {
+      if !params.is_empty() {
         buf.write_string(", ")
       }
       rust_print_parameters(buf, params)
       buf.write_char(')')
       match ret_ty {
         Some(t) =>
-          if not(rust_is_unit_type(t)) {
+          if !rust_is_unit_type(t) {
             buf.write_string(" -> ")
             rust_print_type(buf, t)
           }
@@ -162,12 +162,18 @@ fn rust_print_impl(buf : StringBuilder, impl_ : @syntax.Impl) -> Unit {
       rust_print_type(buf, self_ty)
       buf.write_string(" {}")
     }
-    TopUsing(..) =>
+    TopImport(..) | TopUsing(..) =>
       rust_todo(
         buf,
         "using (import alias)",
         reason="MoonBit `using` re-exports types/values from another package.",
         hint="Replace with `use crate::module::Type;` or `pub use` for re-exports.",
+      )
+    TopExtend(..) =>
+      rust_todo(
+        buf,
+        "trait method extension",
+        hint="Import the Rust trait at the call sites.",
       )
   }
 }
@@ -177,7 +183,7 @@ fn rust_print_impl(buf : StringBuilder, impl_ : @syntax.Impl) -> Unit {
 /// Simple heuristic: check top-level expression.
 fn rust_body_has_mutation(body : @syntax.DeclBody) -> Bool {
   match body {
-    DeclBody(expr~, ..) => rust_expr_has_mutation(expr)
+    DeclBody(expr~) => rust_expr_has_mutation(expr)
     _ => false
   }
 }
@@ -268,7 +274,7 @@ fn rust_print_fun_decl(buf : StringBuilder, decl : @syntax.FunDecl) -> Unit {
     _ =>
       match decl.return_type {
         Some(t) =>
-          if not(rust_is_unit_type(t)) {
+          if !rust_is_unit_type(t) {
             buf.write_string(" -> ")
             rust_print_type(buf, t)
           }
@@ -282,10 +288,10 @@ fn rust_print_fun_decl(buf : StringBuilder, decl : @syntax.FunDecl) -> Unit {
 fn rust_print_decl_body(
   buf : StringBuilder,
   body : @syntax.DeclBody,
-  indent? : Int = 0,
+  indent~ : Int32 = 0,
 ) -> Unit {
   match body {
-    DeclBody(expr~, ..) => {
+    DeclBody(expr~) => {
       buf.write_string("{\n")
       rust_print_indent(buf, indent + 1)
       rust_print_expr(buf, expr, indent=indent + 1)
@@ -316,11 +322,11 @@ fn rust_print_derive(
   buf : StringBuilder,
   deriving : @list.List[@syntax.DerivingDirective],
 ) -> Unit {
-  if not(deriving.is_empty()) {
+  if !deriving.is_empty() {
     buf.write_string("#[derive(")
     let mut first = true
     for d in deriving {
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       first = false
@@ -349,7 +355,7 @@ fn rust_print_type_decl(buf : StringBuilder, decl : @syntax.TypeDecl) -> Unit {
         rust_print_indent(buf, 1)
         buf.write_string(constr.name.name)
         match constr.args {
-          Some(args) if not(args.is_empty()) => {
+          Some(args) if !args.is_empty() => {
             // Check if any arg has a label → struct variant
             let has_labels = args.iter().any(fn(p) { p.label is Some(_) })
             if has_labels {
@@ -421,13 +427,6 @@ fn rust_print_type_decl(buf : StringBuilder, decl : @syntax.TypeDecl) -> Unit {
       rust_print_type_params(buf, decl.params)
       buf.write_char(';')
     }
-    Extern => {
-      rust_print_visibility(buf, decl.type_vis)
-      buf.write_string("/* extern */ struct ")
-      buf.write_string(decl.tycon)
-      rust_print_type_params(buf, decl.params)
-      buf.write_char(';')
-    }
     TupleStruct(tys) => {
       rust_print_visibility(buf, decl.type_vis)
       buf.write_string("struct ")
@@ -437,24 +436,25 @@ fn rust_print_type_decl(buf : StringBuilder, decl : @syntax.TypeDecl) -> Unit {
       rust_print_type_list(buf, tys)
       buf.write_string(");")
     }
+    ExtensibleEnum(_) | ExtendEnum(..) =>
+      rust_todo(
+        buf,
+        "extensible enum",
+        hint="Declare all variants in a Rust enum.",
+      )
     Error(ex_decl) => {
       rust_print_visibility(buf, decl.type_vis)
       buf.write_string("/* suberror */ enum ")
       buf.write_string(decl.tycon)
       match ex_decl {
         NoPayload => buf.write_string(" {}")
-        SinglePayload(ty) => {
-          buf.write_char('(')
-          rust_print_type(buf, ty)
-          buf.write_string(");")
-        }
         EnumPayload(constrs) => {
           buf.write_string(" {\n")
           for constr in constrs {
             rust_print_indent(buf, 1)
             buf.write_string(constr.name.name)
             match constr.args {
-              Some(args) if not(args.is_empty()) => {
+              Some(args) if !args.is_empty() => {
                 buf.write_char('(')
                 rust_print_constr_params(buf, args)
                 buf.write_char(')')
@@ -475,11 +475,11 @@ fn rust_print_trait_decl(buf : StringBuilder, decl : @syntax.TraitDecl) -> Unit 
   rust_print_visibility(buf, decl.vis)
   buf.write_string("trait ")
   buf.write_string(decl.name.name)
-  if not(decl.supers.is_empty()) {
+  if !decl.supers.is_empty() {
     buf.write_string(": ")
     let mut first = true
     for super_ in decl.supers {
-      if not(first) {
+      if !first {
         buf.write_string(" + ")
       }
       first = false
@@ -508,14 +508,14 @@ fn rust_print_trait_decl(buf : StringBuilder, decl : @syntax.TraitDecl) -> Unit 
         _ => true
       }
     })
-    if not(non_self_params.is_empty()) {
+    if !non_self_params.is_empty() {
       buf.write_string(", ")
     }
     rust_print_parameters(buf, non_self_params)
     buf.write_char(')')
     match m.return_type {
       Some(t) =>
-        if not(rust_is_unit_type(t)) {
+        if !rust_is_unit_type(t) {
           buf.write_string(" -> ")
           rust_print_type(buf, t)
         }
@@ -559,20 +559,20 @@ fn rust_print_quantifiers(
   buf : StringBuilder,
   quantifiers : @list.List[@syntax.TypeVarBinder],
 ) -> Unit {
-  if not(quantifiers.is_empty()) {
+  if !quantifiers.is_empty() {
     buf.write_char('<')
     let mut first = true
     for q in quantifiers {
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       first = false
       buf.write_string(q.name)
-      if not(q.constraints.is_empty()) {
+      if !q.constraints.is_empty() {
         buf.write_string(": ")
         let mut first_c = true
         for c in q.constraints {
-          if not(first_c) {
+          if !first_c {
             buf.write_string(" + ")
           }
           first_c = false
@@ -589,11 +589,11 @@ fn rust_print_type_params(
   buf : StringBuilder,
   params : @list.List[@syntax.TypeDeclBinder],
 ) -> Unit {
-  if not(params.is_empty()) {
+  if !params.is_empty() {
     buf.write_char('<')
     let mut first = true
     for p in params {
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       first = false
@@ -613,7 +613,7 @@ fn rust_print_constr_params(
 ) -> Unit {
   let mut first = true
   for p in params {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
@@ -635,7 +635,7 @@ fn rust_print_parameters(
 ) -> Unit {
   let mut first = true
   for p in params {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
